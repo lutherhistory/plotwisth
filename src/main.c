@@ -1,167 +1,168 @@
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
-#include <SDL2/SDL_ttf.h>
-#include <SDL_events.h>
+#include <SDL.h>
+#include <SDL_ttf.h>
+#include <SDL_image.h>
 
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "utils.h"
 
-#define WIDTH   800
-#define HEIGHT  500
+#define FONTPATH "./assets/fonts/ttf/JetBrainsMonoNL-Regular.ttf"
 
-#define HEXCOLOR(c) \
-    ((c >> 24) & 0xff), \
-    ((c >> 16) & 0xff), \
-    ((c >>  8) & 0xff), \
-    ((c >>  0) & 0xff)
-
-int main(int argc, char** argv)
+typedef struct
 {
-    if (argc > 1)
+    TTF_Font *font;
+    int fontsize;
+    int charW, charH;
+    SDL_Rect text_rect;
+} MyFont;
+
+MyFont *load_my_font(const char *fontpath, int fontsize)
+{
+    MyFont *mf = SDL_malloc(sizeof(MyFont));
+    if (mf == NULL) return NULL;
+
+    mf->font = TTF_OpenFont(fontpath, fontsize);
+    if (mf->font == NULL)
     {
-	for (int i=1; i < argc; i++)
-	{
-	    printf("[%i] %s\n", i, argv[i]);
-	}
-	
-	return 0;
+	SDL_free(mf);
+	return NULL;
     }
 
-    else if (strcmp(argv[0], argv[0]) == 0)
+    mf->fontsize = fontsize;
+    TTF_SizeText(mf->font, "H", &mf->charW, &mf->charH);
+    mf->text_rect = (SDL_Rect){ 0 };
+
+    return mf;
+}
+
+void close_my_font(MyFont *mf)
+{
+    if (mf)
     {
-	const char *title      = "Plotwisth";
-	char *cwd              = NULL;
+	TTF_CloseFont(mf->font);
+	SDL_free(mf);
+    }
+}
 
-	Uint32 subsys          = 0;
-	SDL_Window *window     = NULL;
-	SDL_Renderer *renderer = NULL;
+void rdr_draw_text(MyFont *mf, SDL_Renderer *renderer, SDL_Surface **surface, SDL_Texture **texture, const char *text, SDL_Color color)
+{
+    if (*surface == NULL)
+    {
+	*surface = TTF_RenderText_Solid_Wrapped(mf->font,text, color, 0);
 
-	if (SDL_Init(SDL_INIT_VIDEO) < 0)
+	// TODO: fix another immediately exit code
+	if (*surface == NULL)
 	{
-	    fprintf(stderr, "ERROR: Failed to initialize SDL Video: %s", SDL_GetError());
-	    goto defer;
-	}
-	else
-	{
-	    subsys |= 1;
-	    SDL_Log("SDL2 video subsystem initialized successfully.");
-
-	    cwd = SDL_GetBasePath();
-	    SDL_Log("Working Directory: %s", cwd);
+	    fprintf(stderr, "ERROR: %s\n", TTF_GetError());
+	    exit(1);
 	}
 
-	if (!(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG))
-	{
-	    fprintf(stderr, "ERROR: Failed to initialize SDL_image (PNG support): %s", IMG_GetError());
-	    goto defer;
-	}
-	else {
-	    subsys |= 2;
-	    SDL_Log("SDL2_image initialized successfully.");
-	}
-
-	if (TTF_Init() < 0)
-	{
-	    fprintf(stderr, "ERROR: Failed to initialize SDL_ttf: %s", TTF_GetError());
-	    goto defer;
-	}
-	else
-	{
-	    subsys |= 4;
-	    SDL_Log("SDL2_ttf initialized successfully.");
-	}
-
-	window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
-	if (window == NULL)
-	{
-	    fprintf(stderr, "ERROR: Failed to create window: %s", SDL_GetError());
-	    goto defer;
-	}
-	else
-	{
-	    SDL_Log("Window created successfully (%dx%d).", WIDTH, HEIGHT);
-	    char icon_path[1024];
-	    snprintf(icon_path, sizeof(icon_path), "%sassets/images/icon-512x512.png", cwd);
-
-	    SDL_Surface *icon = IMG_Load(icon_path);
-	    if (icon == NULL)
-	    {
-		fprintf(stderr, "ERROR: Failed to load icon: %s", IMG_GetError());
-	    }
-	    else
-	    {
-		SDL_SetWindowIcon(window, icon);
-		SDL_Log("Window icon loaded successfully");	
-	    }
-	    SDL_FreeSurface(icon);
-	}
-	
-	renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
-	if (renderer == NULL)
-	{
-	    fprintf(stderr, "ERROR: Failed to create renderer: %s", SDL_GetError());
-	    goto defer;
-	}
-	else
-	{
-	    SDL_Log("Accelerated renderer created successfully.");
-	}
-
-	// --- Main application loop ---
-	bool quit = false;
-	SDL_Event event = {};
-
-	SDL_Rect cursor = {
-	    .x = 0,
-	    .y = 0,
-	    .w = 15,
-	    .h = 35
+	mf->text_rect = (SDL_Rect){
+	    .x = 0, .y = 0,
+	    .w = (*surface)->w, .h = (*surface)->h
 	};
+    }
 
-	while (!quit)
+    if (*texture == NULL)
+    {
+	*texture = SDL_CreateTextureFromSurface(renderer, *surface);
+    }
+    
+    if (*texture != NULL)
+    {
+	SDL_RenderCopy(renderer, *texture, NULL, &mf->text_rect);
+    }
+}
+
+int main(void)
+{
+    const char *title = "plotwisth";
+    char *buffer = "Hello, World!";
+    bool quit = false;
+
+    Uint32 succeed = 0;
+    Uint32 wflags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_MAXIMIZED;
+    Uint32 rflags = SDL_RENDERER_ACCELERATED;
+
+    SDL_Window *window = NULL;
+    SDL_Renderer *renderer = NULL;
+
+    SDL_Surface *surface = NULL;
+    SDL_Texture *texture = NULL;
+
+    MyFont *mf = NULL;
+    SDL_Rect cursor = { 0 };
+
+    // --- Application Setup ---
+    /// Subsystem Initializing...
+    CHECK_SDL(SDL_Init(SDL_INIT_VIDEO) >= 0 || !(succeed |= 1), SDL_GetError());
+    CHECK_SDL(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG || !(succeed |= 2), IMG_GetError());
+    CHECK_SDL(TTF_Init() >= 0 || !(succeed |= 4), TTF_GetError());
+
+    /// Window & Renderer Initializing...
+    CHECK_SDL((window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT, wflags)) != NULL, SDL_GetError());
+
+    CHECK_SDL((surface = IMG_Load("./assets/images/icon/icon-512x512.png")) != NULL, IMG_GetError());
+    SDL_SetWindowIcon(window, surface);
+    SDL_FreeSurface(surface);
+    surface = NULL;
+    
+    CHECK_SDL((renderer = SDL_CreateRenderer(window, -1, rflags)) != NULL, SDL_GetError());
+    
+    CHECK_SDL((mf = load_my_font(FONTPATH, 30)) != NULL, TTF_GetError());
+
+    cursor = (SDL_Rect){
+	.x = mf->text_rect.x,
+	.y = mf->text_rect.y,
+	.w = mf->charW,
+	.h = mf->charH
+    };
+
+    // --- Application Loop ---
+    while (!quit)
+    {
+	SDL_Event event = { 0 };
+
+	while (SDL_PollEvent(&event))
 	{
-	    while (SDL_PollEvent(&event))
+	    switch (event.type)
 	    {
-		switch (event.type)
-		{
-		case SDL_QUIT:
-		    quit = true;
-		    break;
+	    case SDL_QUIT:
+		quit = true;
+		break;
 
-		case SDL_TEXTINPUT:
-		    break;
-		}
+	    case SDL_TEXTINPUT:
+		break;
 	    }
-
-	    SDL_SetRenderDrawColor(renderer, 0x18, 0x18, 0x18, 0xff);
-	    SDL_RenderClear(renderer);
-
-	    /* Cursor */
-	    {
-		SDL_SetRenderDrawColor(renderer, HEXCOLOR(0xffdd33ff));
-		SDL_RenderFillRect(renderer, &cursor);
-	    }
-
-	    /* Text Edit */
-	    {
-		
-	    }
-
-	    SDL_RenderPresent(renderer);
 	}
 
-    defer:
-	if (renderer) SDL_DestroyRenderer(renderer);
-	if (window) SDL_DestroyWindow(window);
+	SDL_SetRenderDrawColor(renderer, HEXCOLOR(BG, 0xff));
+	SDL_RenderClear(renderer);
 
-	if (cwd) SDL_free(cwd);
+	/* Text Edit */
+	{
+	    rdr_draw_text(mf, renderer, &surface, &texture, buffer, (SDL_Color){HEXCOLOR(0xffffff, 0xff)});
 
-	if (subsys & 4) TTF_Quit();
-	if (subsys & 2) IMG_Quit();
-	if (subsys & 1) SDL_Quit();
+	    SDL_SetRenderDrawColor(renderer, HEXCOLOR(YELLOW, 0xff));
+	    SDL_RenderFillRect(renderer, &cursor);
+	}
 
-	return 0;
+	SDL_RenderPresent(renderer);
     }
+
+    // --- Application Shutdown ---
+
+defer:
+    if (mf) close_my_font(mf);
+
+    if (renderer) SDL_DestroyRenderer(renderer);
+    if (window) SDL_DestroyWindow(window);
+
+    if (succeed & 4) TTF_Quit();
+    if (succeed & 2) IMG_Quit();
+    if (succeed & 1) SDL_Quit();
+
+    // NOTE: Exit status
+    // 0     no problem
+    // 1     minor issue
+    // 2     critical error or bug
+    return 0;
 }

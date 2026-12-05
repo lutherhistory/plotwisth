@@ -1,9 +1,4 @@
 # Environments
 build/
 tests/
-plotwisth
-
-# GUI Editor's poop💩
-.zed
-.cache
-compile_commands.json
+ptw

@@ -1,12 +1,13 @@
-TARGET = plotwisth
+# NOTE @lutherhitsory: Don't rename 'ptw' never again!
+TARGET 	= ptw
+CC	= gcc
 
-CC = gcc
-CFLAGS = -Wall -Wextra -fsanitize=address -fno-omit-frame-pointer -std=c23 -Wpedantic -ggdb $(shell pkg-config --cflags sdl2 SDL2_ttf SDL2_image) -O2
-LIBS = $(shell pkg-config --libs sdl2 SDL2_ttf SDL2_image)
+CFLAGS 	= -Wall -Wextra $(shell pkg-config --cflags sdl2 SDL2_image SDL2_ttf)
+LIBS	= $(shell pkg-config --libs sdl2 SDL2_image SDL2_ttf)
 
-INC = -I./include
-SRC = $(wildcard src/*.c)
-OBJ = $(patsubst src/%.c, build/cache/%.o, $(SRC))
+SRC 	= $(wildcard src/*.c)
+OBJ	= $(patsubst src/%.c, build/%.o, $(SRC))
+
 
 .PHONY: all
 
@@ -15,14 +16,13 @@ all: $(TARGET)
 run: all
 	./$(TARGET)
 
-$(TARGET): $(OBJ)
-	@mkdir -p build/bin
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-
-build/cache/%.o: src/%.c
-	@mkdir -p build/cache
-	$(CC) $(CFLAGS) $(INC) -c $< -o $@
-
 clean:
 	rm -rf build
+
+
+$(TARGET): $(OBJ)
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
+
+build/%.o: src/%.c
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I./include -o $@ -c $^ $(LIBS)
